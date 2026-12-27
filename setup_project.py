@@ -20,8 +20,32 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
-HOST = os.environ.get("TRACEROOT_HOST_URL", "https://app.traceroot.ai").rstrip("/")
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def validate_host_url(host: str) -> str:
+    """Return `host`, or exit before any token is sent to an unsafe host.
+
+    Both Traceroot tokens are sent as bearer credentials to this host, so
+    plain http is only acceptable for a loopback host; every other host
+    must use https.
+    """
+    parsed = urlparse(host)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        sys.exit(f"TRACEROOT_HOST_URL must be an http(s) URL with a host, got {host!r}")
+    if parsed.scheme == "http" and parsed.hostname not in LOOPBACK_HOSTS:
+        sys.exit(
+            "refusing to send Traceroot tokens over plain http to a non-local host: "
+            f"{host} (use https, or http to localhost)"
+        )
+    return host
+
+
+HOST = validate_host_url(
+    os.environ.get("TRACEROOT_HOST_URL", "https://app.traceroot.ai").rstrip("/")
+)
 API = f"{HOST}/api/v1/public"
 
 DETECTORS = [
